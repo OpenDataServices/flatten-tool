@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve true and false as boolean cells when flattening JSON to ODS. [#414](https://github.com/OpenDataServices/flatten-tool/issues/414)
+
 ## [0.28.0] - 2026-04-19
 
 ### Fixed

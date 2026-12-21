@@ -7,6 +7,54 @@ import xmltodict
 from flattentool import flatten, unflatten
 
 
+def test_ods_booleans(tmp_path):
+    from odf.opendocument import load
+    from odf.table import TableCell, TableRow
+
+    # Read the generated spreadsheet as ODF, not just with our own reader.
+    values = {"yes": True, "no": False, "count": 1, "label": "false"}
+    source = tmp_path / "source.json"
+    source.write_text(json.dumps({"main": [values]}))
+    sheet = tmp_path / "values.ods"
+    flatten(input_name=str(source), output_name=str(sheet), output_format="ods")
+
+    header, row = load(str(sheet)).spreadsheet.getElementsByType(TableRow)
+    cells = dict(
+        zip(
+            (str(cell) for cell in header.getElementsByType(TableCell)),
+            row.getElementsByType(TableCell),
+        )
+    )
+    for key, expected in (("yes", "true"), ("no", "false")):
+        cell = cells[key]
+        assert cell.getAttribute("valuetype") == "boolean"
+        assert cell.getAttribute("booleanvalue") == expected
+        assert str(cell) == expected
+    assert cells["count"].getAttribute("valuetype") == "float"
+    assert cells["label"].getAttribute("valuetype") == "string"
+
+    # As for the other spreadsheet formats, the schema supplies JSON types.
+    result = tmp_path / "roundtrip.json"
+    unflatten(
+        input_name=str(sheet),
+        output_name=str(result),
+        input_format="ods",
+        schema={
+            "type": "object",
+            "properties": {
+                "yes": {"type": "boolean"},
+                "no": {"type": "boolean"},
+                "count": {"type": "integer"},
+                "label": {"type": "string"},
+            },
+        },
+    )
+    recovered = json.loads(result.read_text())["main"][0]
+    assert recovered["yes"] is True
+    assert recovered["no"] is False
+    assert recovered == values
+
+
 @pytest.mark.parametrize("output_format", ["xlsx", "csv"])
 def test_roundtrip(tmpdir, output_format):
     input_name = "flattentool/tests/fixtures/tenders_releases_2_releases.json"
