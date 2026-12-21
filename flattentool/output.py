@@ -115,7 +115,10 @@ class ODSOutput(SpreadsheetOutput):
     def _make_cell(self, value):
         """Util for creating an ods cell"""
 
-        if value:
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+            cell = odf.table.TableCell(valuetype="boolean", booleanvalue=value)
+        elif value:
             try:
                 # See if value parses as a float
                 cell = odf.table.TableCell(valuetype="float", value=float(value))
