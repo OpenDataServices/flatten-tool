@@ -5,12 +5,12 @@ JSON schema, for that see schema.py).
 
 """
 
-import codecs
 import copy
 import os
 import tempfile
 import uuid
 from collections import OrderedDict
+from contextlib import nullcontext
 from decimal import Decimal
 from warnings import warn
 
@@ -52,6 +52,36 @@ class BadlyFormedJSONErrorUTF8(BadlyFormedJSONError):
     """
 
     pass
+
+
+def _open_input(source):
+    # The caller owns streams such as standard input.
+    if hasattr(source, "read"):
+        return nullcontext(source)
+    return open(source, "rb")
+
+
+def _json_items(stream, root_list_path, json_lines):
+    if json_lines:
+        for number, line in enumerate(stream, 1):
+            try:
+                # Consume the entire line to catch trailing data.
+                (record,) = ijson.items(line, "", map_type=OrderedDict)
+            except ijson.common.JSONError as err:
+                raise BadlyFormedJSONError(
+                    _("Line {}: {}").format(number, err)
+                ) from err
+            yield record
+    else:
+        path = (
+            "item"
+            if root_list_path is None
+            else root_list_path.replace("/", ".") + ".item"
+        )
+        try:
+            yield from ijson.items(stream, path, map_type=OrderedDict)
+        except ijson.common.JSONError as err:
+            raise BadlyFormedJSONError(*err.args) from err
 
 
 def sheet_key_field(sheet, key):
@@ -137,7 +167,34 @@ class JSONParser(object):
         truncation_length=3,
         persist=False,
         convert_flags={},
+        json_lines=False,
     ):
+        if json_lines and xml:
+            raise FlattenToolValueError(_("JSON Lines and XML are mutually exclusive"))
+
+        if xml:
+            with _open_input(json_filename) as xml_file:
+                top_dict = xmltodict.parse(
+                    xml_file,
+                    force_list=(root_list_path,),
+                    force_cdata=True,
+                )
+                # AFAICT, this should be true for *all* XML files
+                assert len(top_dict) == 1
+                root_json_dict = list(top_dict.values())[0]
+                list_dict_consistency(root_json_dict)
+            json_filename = None
+
+        if json_filename is None and root_json_dict is None:
+            raise FlattenToolValueError(
+                _("Either json_filename or root_json_dict must be supplied")
+            )
+
+        if json_filename is not None and root_json_dict is not None:
+            raise FlattenToolValueError(
+                _("Only one of json_file or root_json_dict should be supplied")
+            )
+
         if persist:
             # Use temp directories in OS agnostic way
             self.zodb_db_location = (
@@ -152,7 +209,9 @@ class JSONParser(object):
             # If None, in memory storage is used.
             self.db = ZODB.DB(None)
 
-        self.connection = self.db.open()
+        # A failed read must not abort the caller's transaction.
+        self.transaction_manager = transaction.TransactionManager()
+        self.connection = self.db.open(transaction_manager=self.transaction_manager)
 
         # ZODB root, only objects attached here will be persisted
         root = self.connection.root
@@ -235,30 +294,7 @@ class JSONParser(object):
                     )
                 )
 
-        if self.xml:
-            with codecs.open(json_filename, "rb") as xml_file:
-                top_dict = xmltodict.parse(
-                    xml_file,
-                    force_list=(root_list_path,),
-                    force_cdata=True,
-                )
-                # AFAICT, this should be true for *all* XML files
-                assert len(top_dict) == 1
-                root_json_dict = list(top_dict.values())[0]
-                list_dict_consistency(root_json_dict)
-            json_filename = None
-
-        if json_filename is None and root_json_dict is None:
-            raise FlattenToolValueError(
-                _("Either json_filename or root_json_dict must be supplied")
-            )
-
-        if json_filename is not None and root_json_dict is not None:
-            raise FlattenToolValueError(
-                _("Only one of json_file or root_json_dict should be supplied")
-            )
-
-        if not json_filename:
+        if json_filename is None:
             if self.root_list_path is None:
                 self.root_json_list = root_json_dict
             else:
@@ -300,23 +336,21 @@ class JSONParser(object):
             self.preserve_fields = None
             self.preserve_fields_input = None
 
-        if json_filename:
-            if self.root_list_path is None:
-                path = "item"
-            else:
-                path = root_list_path.replace("/", ".") + ".item"
-
-            json_file = codecs.open(json_filename, "rb")
-
-            self.root_json_list = ijson.items(json_file, path, map_type=OrderedDict)
-
         try:
-            self.parse()
-        except ijson.common.IncompleteJSONError as err:
-            raise BadlyFormedJSONError(*err.args)
-        finally:
-            if json_filename:
-                json_file.close()
+            if json_filename is None:
+                self.parse()
+            else:
+                with _open_input(json_filename) as stream:
+                    self.root_json_list = _json_items(
+                        stream, root_list_path, json_lines
+                    )
+                    self.parse()
+        except BaseException:
+            # __exit__ is not called when parsing fails during construction.
+            if self.persist:
+                self.transaction_manager.abort()
+                self._close()
+            raise
 
     def parse(self):
         for num, json_dict in enumerate(self.root_json_list):
@@ -336,11 +370,11 @@ class JSONParser(object):
             # only persist every 2000 objects. persisting more often slows down storing.
             # 2000 top level objects normally not too much to store in memory.
             if num % 2000 == 0 and num != 0:
-                transaction.commit()
+                self.transaction_manager.commit()
 
         # This commit could be removed which would mean that upto 2000 objects
         # could be stored in memory without anything being persisted.
-        transaction.commit()
+        self.transaction_manager.commit()
 
         if self.remove_empty_schema_columns:
             # Remove sheets with no lines of data
@@ -675,6 +709,9 @@ class JSONParser(object):
         return self
 
     def __exit__(self, type, value, traceback):
+        self._close()
+
+    def _close(self):
         if self.persist:
             self.connection.close()
             self.db.close()

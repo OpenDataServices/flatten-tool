@@ -73,6 +73,47 @@ If your data has a list as a root, use the ``--root-is-list`` option.
 .. csv-table:: sheet: main.csv
    :file: ../examples/flatten/root-is-list/expected/main.csv
 
+Standard input and JSON Lines
+-----------------------------
+
+Use ``-`` as the input file name to read from standard input. For example,
+these commands flatten the same data:
+
+.. code-block:: bash
+
+   flatten-tool flatten --root-is-list examples/flatten/root-is-list/data.json
+   flatten-tool flatten --root-is-list - < examples/flatten/root-is-list/data.json
+
+For a `JSON Lines <https://jsonlines.org/>`_ file, use ``--json-lines``. Put
+one object on each line, without an enclosing list or commas between objects:
+
+.. code-block:: text
+
+   {"id":"shop","title":"Shop"}
+   {"id":"pub","title":"Pub"}
+
+Save those lines in ``shops.jsonl`` and run either command:
+
+.. code-block:: bash
+
+   flatten-tool flatten --json-lines shops.jsonl
+   flatten-tool flatten --json-lines - < shops.jsonl
+
+Each object becomes a record, just as in the root list above. Flatten Tool
+reads one line at a time and writes the spreadsheets after reading all
+records. Blank lines are invalid. The ``--root-list-path`` and ``--root-is-list``
+options are ignored in this mode.
+
+In Python, ``flatten`` also accepts an open binary stream. The caller is
+responsible for closing it:
+
+.. code-block:: python
+
+   from flattentool import flatten
+
+   with open("shops.jsonl", "rb") as stream:
+       flatten(stream, json_lines=True)
+
 Sheet Prefix
 ------------
 

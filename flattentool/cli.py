@@ -107,7 +107,9 @@ def create_parser():
     )
 
     parser_flatten = subparsers.add_parser("flatten", help="Flatten a JSON file")
-    parser_flatten.add_argument("input_name", help="Name of the input JSON file.")
+    parser_flatten.add_argument(
+        "input_name", help="Input file name, or - to read from standard input."
+    )
     parser_flatten.add_argument("-s", "--schema", help="Path to a relevant schema.")
     parser_flatten.add_argument(
         "-f",
@@ -115,8 +117,14 @@ def create_parser():
         help="Type of template you want to create. Defaults to all available options",
         choices=output_formats,
     )
-    parser_flatten.add_argument(
+    input_format = parser_flatten.add_mutually_exclusive_group()
+    input_format.add_argument(
         "--xml", action="store_true", help="Use XML as the input format"
+    )
+    input_format.add_argument(
+        "--json-lines",
+        action="store_true",
+        help="Read one JSON object per line instead of a list.",
     )
     parser_flatten.add_argument(
         "--id-name", help="String to use for the identifier key, defaults to 'id'"
@@ -368,6 +376,8 @@ def main():
             print(str(e))
             return
     elif args.subparser_name == "flatten":
+        if args.input_name == "-":
+            args.input_name = getattr(sys.stdin, "buffer", sys.stdin)
         flatten(**kwargs_from_parsed_args(args))
     elif args.subparser_name == "unflatten":
         unflatten(**kwargs_from_parsed_args(args))
