@@ -1,6 +1,7 @@
-usage: flatten-tool flatten [-h] [-s SCHEMA] [-f {csv,ods,xlsx,all}] [--xml]
-                            [--id-name ID_NAME] [-m MAIN_SHEET_NAME]
-                            [-o OUTPUT_NAME] [--root-list-path ROOT_LIST_PATH]
+usage: flatten-tool flatten [-h] [-s SCHEMA] [-f {csv,ods,xlsx,all}]
+                            [--xml | --json-lines] [--id-name ID_NAME]
+                            [-m MAIN_SHEET_NAME] [-o OUTPUT_NAME]
+                            [--root-list-path ROOT_LIST_PATH]
                             [--rollup [ROLLUP]] [-r ROOT_ID] [--use-titles]
                             [--truncation-length TRUNCATION_LENGTH]
                             [--root-is-list] [--sheet-prefix SHEET_PREFIX]
@@ -14,7 +15,7 @@ usage: flatten-tool flatten [-h] [-s SCHEMA] [-f {csv,ods,xlsx,all}] [--xml]
                             input_name
 
 positional arguments:
-  input_name            Name of the input JSON file.
+  input_name            Input file name, or - to read from standard input.
 
 options:
   -h, --help            show this help message and exit
@@ -24,6 +25,7 @@ options:
                         Type of template you want to create. Defaults to all
                         available options
   --xml                 Use XML as the input format
+  --json-lines          Read one JSON object per line instead of a list.
   --id-name ID_NAME     String to use for the identifier key, defaults to 'id'
   -m MAIN_SHEET_NAME, --main-sheet-name MAIN_SHEET_NAME
                         The name of the main sheet, as seen in the first tab

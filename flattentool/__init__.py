@@ -102,6 +102,7 @@ def flatten(
     truncation_length=3,
     line_terminator="CRLF",
     convert_wkt=False,
+    json_lines=False,
     **_,
 ):
     """
@@ -136,6 +137,7 @@ def flatten(
     # context manager to clean up ZODB database when it exits
     with JSONParser(
         json_filename=input_name,
+        json_lines=json_lines,
         root_list_path=None if root_is_list else root_list_path,
         schema_parser=schema_parser,
         rollup=rollup,

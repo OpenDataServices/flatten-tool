@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- Read standard input with `flatten -` and JSON Lines with `flatten --json-lines` ([#399](https://github.com/OpenDataServices/flatten-tool/issues/399)).
+
 ## [0.28.0] - 2026-04-19
 
 ### Fixed
